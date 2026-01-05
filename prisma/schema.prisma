@@ -1,0 +1,277 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  password     String
+  name         String?
+  phone        String?
+  role         Role          @default(STUDENT)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  enrollments  Enrollment[]
+  testAttempts TestAttempt[]
+  testimonials Testimonial[]
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  TEACHER
+}
+
+model Course {
+  id          String         @id @default(cuid())
+  title       String
+  description String         @db.Text
+  slug        String         @unique
+  category    CourseCategory
+  price       Float          @default(0)
+  imageUrl    String?
+  batchInfo   String?
+  status      CourseStatus   @default(UPCOMING)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  enrollments Enrollment[]
+}
+
+enum CourseCategory {
+  JEE_MAIN
+  JEE_ADVANCED
+  BITSAT
+  MHT_CET
+  WBJEE
+  COMEDK
+  VITEEE
+  NEET
+  UGEE
+  IAT_NEST
+  AP_EAMCET
+}
+
+enum CourseStatus {
+  ACTIVE
+  UPCOMING
+  COMPLETED
+}
+
+model TestSeries {
+  id          String       @id @default(cuid())
+  title       String
+  description String       @db.Text
+  slug        String       @unique
+  category    TestCategory
+  price       Float        @default(0)
+  imageUrl    String?
+  batchInfo   String?
+  status      TestStatus   @default(UPCOMING)
+  totalTests  Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  enrollments Enrollment[]
+  tests       Test[]
+}
+
+enum TestCategory {
+  JEE_MAIN
+  JEE_ADVANCED
+  JEE_MAIN_ADV
+  BITSAT
+  MHT_CET
+  WBJEE
+  COMEDK
+  VITEEE
+  NEET
+  UGEE
+  IAT_NEST
+  AP_EAMCET
+}
+
+enum TestStatus {
+  ACTIVE
+  UPCOMING
+  COMPLETED
+}
+
+model Test {
+  id           String        @id @default(cuid())
+  testSeriesId String
+  title        String
+  description  String        @db.Text
+  duration     Int // in minutes
+  totalMarks   Int
+  releaseDate  DateTime?
+  syllabus     String?       @db.Text
+  testSeries   TestSeries    @relation(fields: [testSeriesId], references: [id], onDelete: Cascade)
+  sections     TestSection[]
+  attempts     TestAttempt[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([testSeriesId])
+}
+
+model TestSection {
+  id          String     @id @default(cuid())
+  testId      String
+  title       String
+  description String?    @db.Text
+  maxMarks    Int
+  order       Int        @default(0)
+  test        Test       @relation(fields: [testId], references: [id], onDelete: Cascade)
+  questions   Question[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([testId])
+}
+
+model Question {
+  id            String           @id @default(cuid())
+  testSectionId String
+  questionText  String           @db.Text
+  questionType  QuestionType
+  optionA       String?          @db.Text
+  optionB       String?          @db.Text
+  optionC       String?          @db.Text
+  optionD       String?          @db.Text
+  correctAnswer String? // Can be A, B, C, D or numeric answer
+  marks         Int              @default(4)
+  negativeMarks Float            @default(1)
+  explanation   String?          @db.Text
+  order         Int              @default(0)
+  testSection   TestSection      @relation(fields: [testSectionId], references: [id], onDelete: Cascade)
+  answers       QuestionAnswer[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([testSectionId])
+}
+
+enum QuestionType {
+  SINGLE_CORRECT
+  MULTIPLE_CORRECT
+  NUMERIC
+  MATCHING
+  INTEGER
+}
+
+model Enrollment {
+  id           String           @id @default(cuid())
+  userId       String
+  courseId     String?
+  testSeriesId String?
+  enrolledAt   DateTime         @default(now())
+  status       EnrollmentStatus @default(ACTIVE)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course       Course?          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  testSeries   TestSeries?      @relation(fields: [testSeriesId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([courseId])
+  @@index([testSeriesId])
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model TestAttempt {
+  id          String           @id @default(cuid())
+  userId      String
+  testId      String
+  score       Float?
+  percentage  Float?
+  percentile  Float?
+  startedAt   DateTime         @default(now())
+  completedAt DateTime?
+  status      AttemptStatus    @default(IN_PROGRESS)
+  timeSpent   Int? // in seconds
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test        Test             @relation(fields: [testId], references: [id], onDelete: Cascade)
+  answers     QuestionAnswer[]
+
+  @@index([userId])
+  @@index([testId])
+}
+
+model QuestionAnswer {
+  id            String      @id @default(cuid())
+  testAttemptId String
+  questionId    String
+  answer        String? // Student's answer
+  isCorrect     Boolean?
+  marksObtained Float?
+  timeSpent     Int? // in seconds
+  testAttempt   TestAttempt @relation(fields: [testAttemptId], references: [id], onDelete: Cascade)
+  question      Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answeredAt    DateTime    @default(now())
+
+  @@unique([testAttemptId, questionId])
+  @@index([testAttemptId])
+  @@index([questionId])
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+model Testimonial {
+  id         String   @id @default(cuid())
+  userId     String
+  name       String
+  percentile Float
+  subject    String?
+  message    String   @db.Text
+  imageUrl   String?
+  isFeatured Boolean  @default(false)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isFeatured])
+}
+
+model Result {
+  id          String   @id @default(cuid())
+  year        Int
+  title       String
+  value       String
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model StudyMaterial {
+  id          String       @id @default(cuid())
+  title       String
+  description String       @db.Text
+  type        MaterialType
+  downloadUrl String?
+  imageUrl    String?
+  isFree      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+enum MaterialType {
+  APP
+  QUESTION_BANK
+  PREVIOUS_YEAR_PAPER
+  VIDEO_LECTURE
+  PRACTICE_SHEET
+}
